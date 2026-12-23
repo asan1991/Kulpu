@@ -1,0 +1,57 @@
+:root { color-scheme: dark; --tint: rgb(255 255 255 / .1); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; overflow: hidden; background: #0d2747; color: #fff; user-select: none;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  text-shadow: 0 1px 3px rgb(8 20 48 / .45); -webkit-font-smoothing: antialiased;
+}
+.scene { position: fixed; inset: 0; width: 100%; height: 100%; }
+.scene circle { transition: transform .5s cubic-bezier(.4, 0, .3, 1); }
+.sub .scene circle { transform: translateY(130px); } /* солнце заходит, чтобы текст читался */
+.defs { position: absolute; }
+svg { display: block; flex: none; }
+main { position: relative; height: 100%; display: grid; place-items: center; }
+section { display: flex; flex-direction: column; align-items: center; animation: in .28s cubic-bezier(.2, .9, .3, 1); }
+@keyframes in { from { opacity: 0; transform: scale(.97); } }
+h1, label { margin: 0; font-size: 17px; font-weight: 600; }
+p { margin: 0; }
+button, input { margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-shadow: inherit; }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+
+.glass {
+  position: relative; background: var(--tint); backdrop-filter: blur(6px) saturate(1.35);
+  box-shadow: inset 0 0 0 .75px rgb(255 255 255 / .38), inset 1.5px 1.5px 1px -1px rgb(255 255 255 / .95),
+    inset -1.5px -1.5px 1px -1px rgb(255 255 255 / .7), inset 0 0 14px rgb(255 255 255 / .16), 0 10px 26px rgb(8 20 48 / .28);
+}
+button.glass { transition: transform .18s cubic-bezier(.3, 1.6, .5, 1), filter .18s; }
+button.glass:hover { filter: brightness(1.12); }
+button.glass:active { transform: scale(.94); }
+
+.lens { width: 136px; height: 136px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 22px; }
+.field { width: 260px; height: 46px; border-radius: 23px; }
+.field:focus-within { outline: 2px solid rgb(255 255 255 / .85); outline-offset: 2px; }
+.field input { display: block; width: 100%; height: 100%; padding: 0 16px; border-radius: 23px; outline: none; text-align: center; font-size: 15px; user-select: text; }
+#pinForm { width: 220px; height: 48px; border-radius: 24px; margin-top: 14px; }
+#pinForm input { position: absolute; inset: 0; opacity: 0; }
+.dots { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.dots i { width: 10px; height: 10px; border: 1.5px solid; border-radius: 50%; }
+.dots i.on { background: currentColor; }
+.busy .dots { opacity: .55; }
+.wrong { animation: shake .34s; }
+@keyframes shake { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+
+.hint { min-height: 18px; margin-top: 8px; }
+.text { display: flex; align-items: center; gap: 4px; min-height: 32px; margin-top: 14px; padding: 0 12px; border-radius: 16px; font-weight: 500; }
+.text:hover { background: var(--tint); }
+.list { width: 272px; display: grid; gap: 12px; margin-top: 18px; }
+.row { width: 100%; height: 54px; border-radius: 27px; padding: 0 18px; display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 500; }
+#oneForm { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.solid { width: 260px; height: 44px; border-radius: 22px; background: #fff; color: #17365c; font-size: 15px; font-weight: 600; text-shadow: none; }
+.solid:disabled { opacity: .6; }
+.message { position: absolute; inset: auto 16px 18px; text-align: center; font-weight: 500; }
+
+@media (prefers-reduced-transparency: reduce) { :root { --tint: rgb(13 39 71 / .82); } }
+@media (prefers-contrast: more) { :root { --tint: rgb(13 39 71 / .82); } }
+@media (prefers-reduced-motion: reduce) { section, .wrong { animation: none; } button.glass, .scene circle { transition: none; } }

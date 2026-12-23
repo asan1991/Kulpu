@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Kulpu: настройки</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="options">
+<main>
+  <img class="logo" src="icons/128.png" width="72" height="72" alt="">
+  <h1>Kulpu</h1>
+
+  <section id="setup" hidden>
+    <h2>Придумайте PIN-код и пароль</h2>
+    <p class="muted">PIN-код нужен каждый день, пароль запасной: он откроет Chrome, если забудете PIN.</p>
+    <form id="setupForm">
+      <label for="pin1">PIN-код, 4 цифры</label>
+      <input id="pin1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" required>
+      <label for="pin2">PIN-код ещё раз</label>
+      <input id="pin2" type="password" inputmode="numeric" autocomplete="off" maxlength="4" required>
+      <label for="new1">Пароль, не короче 8 символов</label>
+      <input id="new1" type="password" autocomplete="new-password" maxlength="1024" required>
+      <label for="new2">Пароль ещё раз</label>
+      <input id="new2" type="password" autocomplete="new-password" maxlength="1024" required>
+      <button type="submit">Включить защиту</button>
+      <p class="message" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="recovery" hidden>
+    <h2>Запишите код восстановления</h2>
+    <p>Он откроет Chrome, если забудете и PIN, и пароль. Код показывается один раз. Храните его вне браузера, например на бумаге.</p>
+    <output id="code" class="code"></output>
+    <button id="codeSaved" type="button">Код записан</button>
+  </section>
+
+  <div id="main" hidden>
+    <section>
+      <button id="lockNow" type="button">Заблокировать сейчас</button>
+      <p class="muted small">Ещё можно нажать на значок расширения или <kbd id="shortcut"></kbd>.
+        <button id="editShortcut" class="link" type="button">Изменить сочетание</button></p>
+    </section>
+
+    <section id="settings">
+      <h2>Когда блокировать</h2>
+      <label class="row" for="idleMinutes">Через
+        <select id="idleMinutes">
+          <option value="0">не блокировать по времени</option>
+          <option value="1">1 минуту</option>
+          <option value="2">2 минуты</option>
+          <option value="5">5 минут</option>
+          <option value="10">10 минут</option>
+          <option value="15">15 минут</option>
+          <option value="30">30 минут</option>
+          <option value="60">1 час</option>
+        </select> без действий на компьютере
+      </label>
+      <label class="row"><input id="lockWhenAway" type="checkbox"> И через то же время работы в другой программе или профиле Chrome</label>
+      <label class="row"><input id="lockOnStart" type="checkbox"> При запуске Chrome</label>
+      <label class="row"><input id="lockWithSystem" type="checkbox"> Когда блокируется Mac</label>
+      <p class="muted small">Пока в открытой вкладке идёт видео со звуком, блокировка по времени ждёт.</p>
+      <p id="saved" class="muted small" role="status"></p>
+    </section>
+
+    <section id="incognito" hidden>
+      <h2>Окна инкогнито не защищены</h2>
+      <p>Chrome скрывает их от расширений. Откройте страницу расширения и включите «Разрешить использование в режиме инкогнито».</p>
+      <button id="openDetails" class="secondary" type="button">Открыть страницу расширения</button>
+    </section>
+
+    <section>
+      <h2>Способы входа</h2>
+      <div class="way"><span>Touch ID<small id="touchNote"></small></span><button id="touchBtn" class="secondary" type="button"></button></div>
+      <div class="way"><span>Google Authenticator<small id="totpNote"></small></span><button id="totpBtn" class="secondary" type="button"></button></div>
+      <form id="totpForm" hidden>
+        <p>В приложении Google Authenticator нажмите «+» и отсканируйте код.</p>
+        <canvas id="qr" role="img" aria-label="QR-код для Google Authenticator"></canvas>
+        <p class="small">Или введите ключ вручную: <span id="totpKey" class="key"></span></p>
+        <label for="totpCode">6 цифр из приложения</label>
+        <input id="totpCode" type="text" inputmode="numeric" autocomplete="off" maxlength="7" required>
+        <button type="submit">Подключить</button>
+        <p class="message" role="alert"></p>
+      </form>
+      <details id="pinBox">
+        <summary>Сменить PIN-код</summary>
+        <form id="pinForm">
+          <label for="p1">Новый PIN-код, 4 цифры</label>
+          <input id="p1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" required>
+          <label for="p2">Новый PIN-код ещё раз</label>
+          <input id="p2" type="password" inputmode="numeric" autocomplete="off" maxlength="4" required>
+          <button type="submit">Сохранить PIN-код</button>
+          <p class="message" role="alert"></p>
+        </form>
+      </details>
+      <details>
+        <summary>Сменить пароль и код восстановления</summary>
+        <form id="passForm">
+          <label for="ch1">Новый пароль, не короче 8 символов</label>
+          <input id="ch1" type="password" autocomplete="new-password" maxlength="1024" required>
+          <label for="ch2">Новый пароль ещё раз</label>
+          <input id="ch2" type="password" autocomplete="new-password" maxlength="1024" required>
+          <button type="submit">Сохранить пароль</button>
+          <p class="message" role="alert"></p>
+        </form>
+      </details>
+      <button id="disable" class="link danger" type="button">Отключить защиту</button>
+      <p id="wayMessage" class="message" role="alert"></p>
+    </section>
+  </div>
+
+  <p class="muted small">Kulpu защищает от людей, которые сели за ваш включённый Mac. От человека, который войдёт в вашу учётную запись Mac с техническими навыками, расширение не спасёт: блокируйте и сам Mac.</p>
+</main>
+
+<dialog id="confirm">
+  <form id="confirmForm">
+    <h2>Подтвердите, что это вы</h2>
+    <button id="confirmTouch" class="secondary" type="button">Touch ID</button>
+    <label for="confirmValue">PIN-код или пароль</label>
+    <input id="confirmValue" type="password" autocomplete="off" maxlength="1024">
+    <button type="submit">Подтвердить</button>
+    <button id="confirmCancel" class="link" type="button">Отмена</button>
+    <p class="message" role="alert"></p>
+  </form>
+</dialog>
+<script src="common.js"></script>
+<script src="qrcode.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

@@ -6,9 +6,11 @@ const COVER_URL = chrome.runtime.getURL('cover.html');
 const ORIGIN = chrome.runtime.getURL('');
 const PAGE_ORIGIN = ORIGIN.slice(0, -1);
 const WINDOW_TYPES = ['normal', 'popup', 'devtools'];
-// Уже 500 точек Chrome обычное окно не сделает, поэтому окно блокировки чуть больше и закрывает его целиком.
-const STASH_SIZE = { width: 500, height: 440 };
-const EDGE = 8;
+// Уже 500 точек Chrome обычное окно не сделает. Окно блокировки заметно больше спрятанных:
+// запас по краям закрывает их и в те доли секунды, пока они догоняют его при перетаскивании.
+const STASH_SIZE = { width: 500, height: 120 };
+const LOCK_SIZE = { width: 560, height: 456 };
+const EDGE = 30;
 const ITERATIONS = 600000;
 const MIN_PASSWORD = 8;
 const PIN_LENGTH = 4;
@@ -263,6 +265,13 @@ const place = (area, { width, height }) => ({
   width, height
 });
 
+// Сдвигает прямоугольник ровно настолько, чтобы он целиком помещался на экране.
+const fit = (b, area) => ({
+  ...b,
+  left: Math.max(area.left, Math.min(b.left, area.left + area.width - b.width)),
+  top: Math.max(area.top, Math.min(b.top, area.top + area.height - b.height))
+});
+
 // Рабочая область экрана, на котором находится окно.
 async function screenOf(win) {
   const screens = await chrome.system.display.getInfo();
@@ -272,10 +281,11 @@ async function screenOf(win) {
     || screens.find((s) => s.isPrimary) || screens[0]).workArea;
 }
 
-const isStashed = (win, saved) => !!saved?.now && win.state === 'normal' && near(win, saved.now)
+// spot: место окна блокировки, спрятанные окна стоят по его центру.
+const isStashed = (win, saved, spot) => !!saved?.now && win.state === 'normal' && near(win, place(spot, saved.now))
   && (saved.noCover || !!coverTab(win)?.active);
 
-async function stashWindow(win, area, stash) {
+async function stashWindow(win, area, spot, stash) {
   const ready = coverTab(win);
   // Заставка в ещё не спрятанном окне осталась от перезапуска под замком: прежний размер неизвестен, берём удобный.
   const bounds = ready ? place(area, { width: Math.round(area.width * .85), height: Math.round(area.height * .9) }) : boundsOf(win);
@@ -291,11 +301,11 @@ async function stashWindow(win, area, stash) {
     if (!ok) saved.noCover = true; // в инкогнито и во всплывающих окнах заставку не открыть
   }
   if (win.state !== 'normal') await chrome.windows.update(win.id, { state: 'normal' }).catch(() => {});
-  await chrome.windows.update(win.id, place(area, STASH_SIZE)).catch(() => {});
+  await chrome.windows.update(win.id, place(spot, STASH_SIZE)).catch(() => {});
   let now = await chrome.windows.get(win.id).catch(() => null);
-  if (now && !near(now, place(area, STASH_SIZE))) {
+  if (now && !near(now, place(spot, STASH_SIZE))) {
     // Окно с закреплёнными вкладками бывает чуть шире, тогда центрируем его по настоящему размеру.
-    await chrome.windows.update(win.id, place(area, now)).catch(() => {});
+    await chrome.windows.update(win.id, place(spot, now)).catch(() => {});
     now = await chrome.windows.get(win.id).catch(() => null);
   }
   if (now) saved.now = boundsOf(now);
@@ -328,24 +338,26 @@ async function enforce(focus = false, attempt = 0) {
   if (!lockWin && !others.length && !stale.length) return; // браузер закрывают, мешать не нужно
 
   // Свёрнутые самим человеком окна остаются в Доке.
-  const loose = others.filter((w) => w.state !== 'minimized' && !isStashed(w, stash[w.id]));
   const intruder = others.some((w) => w.focused);
   const area = await screenOf(lockWin || others.find((w) => w.focused) || others[0]);
-  await Promise.all(loose.map((w) => stashWindow(w, area, stash)));
+  // Окно блокировки можно передвинуть: оно остаётся там, куда его поставили, но целиком на экране.
+  const moved = lockWin?.state === 'normal' && lockBounds;
+  const spot = moved ? fit(place(lockWin, lockBounds.wanted), area) : place(area, LOCK_SIZE);
+  const loose = others.filter((w) => w.state !== 'minimized' && !isStashed(w, stash[w.id], spot));
+  await Promise.all(loose.map((w) => stashWindow(w, area, spot, stash)));
   await session.set({ stash });
 
   // Окно блокировки должно закрывать самое большое из спрятанных.
   const hidden = others.map((w) => stash[w.id]?.now).filter(Boolean);
-  const target = place(area, {
-    width: Math.max(STASH_SIZE.width, ...hidden.map((b) => Math.min(b.width, area.width - EDGE * 2))) + EDGE * 2,
-    height: Math.max(STASH_SIZE.height, ...hidden.map((b) => Math.min(b.height, area.height - EDGE * 2))) + EDGE * 2
-  });
-  const wanted = lockBounds?.wanted;
+  const target = fit(place(spot, {
+    width: Math.min(area.width, Math.max(LOCK_SIZE.width, ...hidden.map((b) => b.width + EDGE * 2))),
+    height: Math.min(area.height, Math.max(LOCK_SIZE.height, ...hidden.map((b) => b.height + EDGE * 2)))
+  }), area);
   let win = lockWin;
   if (!win) {
     win = await chrome.windows.create({ url: LOCK_URL, type: 'popup', ...target, focused: focus || intruder });
     await session.set({ lockWindow: win.id });
-  } else if (lockWin.state !== 'normal' || !near(lockWin, lockBounds.now) || !near(wanted, target)) {
+  } else if (!moved || !near(lockWin, target) && !(near(lockWin, lockBounds.now) && near(lockBounds.wanted, target))) {
     if (lockWin.state !== 'normal') await chrome.windows.update(lockWin.id, { state: 'normal' }).catch(() => {});
     await chrome.windows.update(lockWin.id, target).catch(() => {});
   }
@@ -485,7 +497,7 @@ chrome.windows.onRemoved.addListener((id) => serial(async () => {
   if (auth && (await getSettings()).lockOnStart) await local.set({ locked: true });
 }), { windowTypes: WINDOW_TYPES });
 
-// Переключили вкладку или сдвинули окно под замком: возвращаем всё на место.
+// Переключили вкладку или сдвинули окно под замком: прячем снова. Пока замок тащат мышью, окна ведёт lock.js.
 chrome.tabs.onActivated.addListener(() => serial(() => enforce()));
 let settle;
 chrome.windows.onBoundsChanged.addListener(() => {

@@ -113,6 +113,42 @@ $('forgot').addEventListener('click', () => show('more'));
 $('other').addEventListener('click', () => show('more'));
 $('back').addEventListener('click', () => show('main'));
 
+// Chrome сообщает расширению о сдвиге окна, только когда его отпустили. Поэтому страница сама следит,
+// где она на экране, и ведёт спрятанные окна за собой, иначе при перетаскивании их было бы видно.
+let stash = {};
+chrome.storage.session.get('stash').then((s) => { stash = s.stash ?? {}; });
+chrome.storage.session.onChanged.addListener((c) => { if (c.stash) stash = c.stash.newValue ?? {}; });
+
+const place = () => [screenX, screenY, outerWidth, outerHeight].join();
+let last = place();
+let movedAt = 0;
+let moving = false;
+
+async function moveHidden() {
+  if (moving) return; // следующий кадр возьмёт уже новое место
+  moving = true;
+  const at = last;
+  await Promise.all(Object.entries(stash).map(([id, { now }]) => now && chrome.windows.update(Number(id), {
+    left: Math.round(screenX + (outerWidth - now.width) / 2),
+    top: Math.round(screenY + (outerHeight - now.height) / 2)
+  }).catch(() => {})));
+  moving = false;
+  if (at !== last) moveHidden();
+}
+
+// В покое хватает 20 сравнений в секунду, во время движения проверяем каждый кадр.
+function follow() {
+  const at = place();
+  if (at !== last) {
+    last = at;
+    movedAt = performance.now();
+    moveHidden();
+  }
+  if (performance.now() - movedAt < 500) requestAnimationFrame(follow);
+  else setTimeout(follow, 50);
+}
+follow();
+
 // Перетащенная ссылка открылась бы прямо в этом окне, поэтому перетаскивание отключено.
 for (const type of ['dragover', 'drop', 'contextmenu']) {
   addEventListener(type, (e) => e.preventDefault());

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Kulpu: блокировка Chrome",
   "short_name": "Kulpu",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "Блокирует этот профиль Chrome: вход по Touch ID или PIN-коду. Не читает страницы и не обращается к сети.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzO0g0D5iOxgGlPU5nCuVIS8tth6KpclfN3oYIabMSkrc9SRF5YDtUk7OvI4wGhHl2TqOYcneIdPvU+GaSMdhwMFvzE5pklvcEi55M1EGDdSw1y5EZ5AqFiUEmo6sUV/F8Gzeplf45EX2VifMNy1Loic026yuDa5evNsiqE+SXmTdFWVP+w0eK3aCOGg9vyne40rAP+FsXkBwN/KkwB7IOLs4vSqpZFAzZrtQ6xD5AXmuaJ/iKDKt5bydpwraaB7FllUr3vgABSvjXg0oM59yYRSqKFePD6HFUC9CY0OocE19fdfZYfAj+yrdT8mo2azK+tgdIUX6KSLswaYUKbzCwIDAQAB",
   "minimum_chrome_version": "116",

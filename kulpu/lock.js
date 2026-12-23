@@ -113,41 +113,57 @@ $('forgot').addEventListener('click', () => show('more'));
 $('other').addEventListener('click', () => show('more'));
 $('back').addEventListener('click', () => show('main'));
 
-// Chrome сообщает расширению о сдвиге окна, только когда его отпустили. Поэтому страница сама следит,
-// где она на экране, и ведёт спрятанные окна за собой, иначе при перетаскивании их было бы видно.
-let stash = {};
-chrome.storage.session.get('stash').then((s) => { stash = s.stash ?? {}; });
-chrome.storage.session.onChanged.addListener((c) => { if (c.stash) stash = c.stash.newValue ?? {}; });
+// Размытый фон рисуется один раз маленькой картинкой, а растягивает её видеокарта: процессор не занят.
+async function drawBackdrop() {
+  const scene = document.querySelector('.scene').cloneNode(true);
+  scene.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  scene.setAttribute('width', 320);
+  scene.setAttribute('height', 200);
+  const image = new Image();
+  image.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(scene));
+  await image.decode();
+  const g = $('backdrop').getContext('2d');
+  g.filter = 'blur(12px) brightness(.8)';
+  g.drawImage(image, -30, -30, 380, 260); // с запасом, чтобы края не светлели
+}
+drawBackdrop().catch(() => {}); // без картинки останется ровный тёмный фон
 
-const place = () => [screenX, screenY, outerWidth, outerHeight].join();
-let last = place();
-let movedAt = 0;
-let moving = false;
+// Карточку можно двигать мышью внутри окна, фон при этом стоит на месте.
+const card = $('card');
+let shift = { x: 0, y: 0 };
+let grab;
 
-async function moveHidden() {
-  if (moving) return; // следующий кадр возьмёт уже новое место
-  moving = true;
-  const at = last;
-  await Promise.all(Object.entries(stash).map(([id, { now }]) => now && chrome.windows.update(Number(id), {
-    left: Math.round(screenX + (outerWidth - now.width) / 2),
-    top: Math.round(screenY + (outerHeight - now.height) / 2)
-  }).catch(() => {})));
-  moving = false;
-  if (at !== last) moveHidden();
+function moveCard(x, y) {
+  const maxX = Math.max(0, (innerWidth - card.offsetWidth) / 2);
+  const maxY = Math.max(0, (innerHeight - card.offsetHeight) / 2);
+  shift = { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) };
+  card.style.translate = `${shift.x}px ${shift.y}px`;
 }
 
-// В покое хватает 20 сравнений в секунду, во время движения проверяем каждый кадр.
-function follow() {
-  const at = place();
-  if (at !== last) {
-    last = at;
-    movedAt = performance.now();
-    moveHidden();
+card.addEventListener('pointerdown', (e) => {
+  if (e.button || e.target.closest('button, input')) return;
+  e.preventDefault(); // поле PIN-кода не должно терять фокус
+  card.setPointerCapture(e.pointerId);
+  grab = { x: e.clientX - shift.x, y: e.clientY - shift.y };
+});
+card.addEventListener('pointermove', (e) => { if (grab) moveCard(e.clientX - grab.x, e.clientY - grab.y); });
+card.addEventListener('lostpointercapture', () => { grab = null; });
+addEventListener('resize', () => moveCard(shift.x, shift.y));
+
+// Само окно тоже можно потащить за заголовок. Chrome сообщает об этом, только когда его отпустили,
+// поэтому страница сама держит спрятанные окна под серединой замка. Запас по бокам большой, хватает 10 проверок в секунду.
+let lastX = screenX;
+setInterval(async () => {
+  if (screenX === lastX) return;
+  lastX = screenX;
+  const { stash = {} } = await chrome.storage.session.get('stash');
+  for (const [id, { now }] of Object.entries(stash)) {
+    if (!now) continue;
+    const left = Math.round(screenX + (outerWidth - now.width) / 2);
+    const right = screen.availLeft + screen.availWidth - now.width;
+    chrome.windows.update(Number(id), { left: Math.max(screen.availLeft, Math.min(right, left)) }).catch(() => {});
   }
-  if (performance.now() - movedAt < 500) requestAnimationFrame(follow);
-  else setTimeout(follow, 50);
-}
-follow();
+}, 100);
 
 // Перетащенная ссылка открылась бы прямо в этом окне, поэтому перетаскивание отключено.
 for (const type of ['dragover', 'drop', 'contextmenu']) {

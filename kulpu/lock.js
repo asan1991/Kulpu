@@ -113,58 +113,6 @@ $('forgot').addEventListener('click', () => show('more'));
 $('other').addEventListener('click', () => show('more'));
 $('back').addEventListener('click', () => show('main'));
 
-// Размытый фон рисуется один раз маленькой картинкой, а растягивает её видеокарта: процессор не занят.
-async function drawBackdrop() {
-  const scene = document.querySelector('.scene').cloneNode(true);
-  scene.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-  scene.setAttribute('width', 320);
-  scene.setAttribute('height', 200);
-  const image = new Image();
-  image.src = 'data:image/svg+xml,' + encodeURIComponent(new XMLSerializer().serializeToString(scene));
-  await image.decode();
-  const g = $('backdrop').getContext('2d');
-  g.filter = 'blur(12px) brightness(.8)';
-  g.drawImage(image, -30, -30, 380, 260); // с запасом, чтобы края не светлели
-}
-drawBackdrop().catch(() => {}); // без картинки останется ровный тёмный фон
-
-// Карточку можно двигать мышью внутри окна, фон при этом стоит на месте.
-const card = $('card');
-let shift = { x: 0, y: 0 };
-let grab;
-
-function moveCard(x, y) {
-  const maxX = Math.max(0, (innerWidth - card.offsetWidth) / 2);
-  const maxY = Math.max(0, (innerHeight - card.offsetHeight) / 2);
-  shift = { x: Math.max(-maxX, Math.min(maxX, x)), y: Math.max(-maxY, Math.min(maxY, y)) };
-  card.style.translate = `${shift.x}px ${shift.y}px`;
-}
-
-card.addEventListener('pointerdown', (e) => {
-  if (e.button || e.target.closest('button, input')) return;
-  e.preventDefault(); // поле PIN-кода не должно терять фокус
-  card.setPointerCapture(e.pointerId);
-  grab = { x: e.clientX - shift.x, y: e.clientY - shift.y };
-});
-card.addEventListener('pointermove', (e) => { if (grab) moveCard(e.clientX - grab.x, e.clientY - grab.y); });
-card.addEventListener('lostpointercapture', () => { grab = null; });
-addEventListener('resize', () => moveCard(shift.x, shift.y));
-
-// Само окно тоже можно потащить за заголовок. Chrome сообщает об этом, только когда его отпустили,
-// поэтому страница сама держит спрятанные окна под серединой замка. Запас по бокам большой, хватает 10 проверок в секунду.
-let lastX = screenX;
-setInterval(async () => {
-  if (screenX === lastX) return;
-  lastX = screenX;
-  const { stash = {} } = await chrome.storage.session.get('stash');
-  for (const [id, { now }] of Object.entries(stash)) {
-    if (!now) continue;
-    const left = Math.round(screenX + (outerWidth - now.width) / 2);
-    const right = screen.availLeft + screen.availWidth - now.width;
-    chrome.windows.update(Number(id), { left: Math.max(screen.availLeft, Math.min(right, left)) }).catch(() => {});
-  }
-}, 100);
-
 // Перетащенная ссылка открылась бы прямо в этом окне, поэтому перетаскивание отключено.
 for (const type of ['dragover', 'drop', 'contextmenu']) {
   addEventListener(type, (e) => e.preventDefault());

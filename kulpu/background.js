@@ -6,10 +6,15 @@ const COVER_URL = chrome.runtime.getURL('cover.html');
 const ORIGIN = chrome.runtime.getURL('');
 const PAGE_ORIGIN = ORIGIN.slice(0, -1);
 const WINDOW_TYPES = ['normal', 'popup', 'devtools'];
-// Окно блокировки занимает весь экран, спрятанные окна стоят под ним: маленькие, у нижнего края по центру.
-// Поэтому их не видно, даже если окно блокировки далеко оттащить. Уже 500 точек Chrome окно не сделает.
+// Под окном блокировки лежит шторка: окошко с картинкой и без вкладок. Спрятанные окна стоят под ней,
+// поэтому при перетаскивании замка видна только шторка. Уже 500 точек Chrome обычное окно не сделает.
 const STASH_SIZE = { width: 500, height: 120 };
-const STASH_GAP = 24;
+const SHADE_SIZE = { width: 540, height: 160 };
+const LOCK_SIZE = { width: 560, height: 456 };
+const EDGE = 10;
+// Столько поправок подряд, потом окна не трогаем, пока не пройдёт пауза: рывки хуже неточности.
+const MAX_FIXES = 8;
+const FIX_PAUSE = 3000;
 const ITERATIONS = 600000;
 const MIN_PASSWORD = 8;
 const PIN_LENGTH = 4;
@@ -247,13 +252,14 @@ async function lock(focus = true) {
     const focused = (await chrome.windows.getAll({ windowTypes: ['normal', 'popup'] })).find((w) => w.focused);
     await session.remove('authUntil');
     await session.set({ stash: {}, lastFocused: focused?.id ?? null });
+    fixes = 0;
     await local.set({ locked: true });
   }
   await enforce(focus);
 }
 
-// Окна не сворачиваются и не закрываются: Kulpu закрывает экран окном блокировки, открывает
-// в каждом окне заставку, уменьшает его и ставит под замок. Страницы при этом живы, загрузки идут, в Док ничего не улетает.
+// Окна не сворачиваются и не закрываются: Kulpu открывает в каждом заставку, уменьшает его
+// и ставит под шторку, а поверх шторки кладёт окно блокировки. Страницы при этом живы, загрузки идут, в Док ничего не улетает.
 
 const coverTab = (win) => win.tabs?.find((t) => (t.url || t.pendingUrl) === COVER_URL);
 const near = (a, b) => ['left', 'top', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) <= 2);
@@ -264,10 +270,22 @@ const place = (area, { width, height }) => ({
   width, height
 });
 
-const hiddenPlace = (area, { width, height }) => ({
-  left: Math.round(area.left + (area.width - width) / 2),
-  top: area.top + area.height - height - STASH_GAP,
-  width, height
+// Помещает прямоугольник на экран целиком: лишнее обрезает, остальное сдвигает.
+const fit = (b, area) => {
+  const width = Math.min(b.width, area.width);
+  const height = Math.min(b.height, area.height);
+  return {
+    left: Math.max(area.left, Math.min(b.left, area.left + area.width - width)),
+    top: Math.max(area.top, Math.min(b.top, area.top + area.height - height)),
+    width, height
+  };
+};
+const inside = (a, b) => a.left >= b.left - 2 && a.top >= b.top - 2
+  && a.left + a.width <= b.left + b.width + 2 && a.top + a.height <= b.top + b.height + 2;
+// Размер, который закрывает все перечисленные окна с запасом по краям.
+const cover = (min, list) => ({
+  width: Math.max(min.width, ...list.map((b) => b.width + EDGE * 2)),
+  height: Math.max(min.height, ...list.map((b) => b.height + EDGE * 2))
 });
 
 // Рабочая область экрана, на котором находится окно.
@@ -279,10 +297,11 @@ async function screenOf(win) {
     || screens.find((s) => s.isPrimary) || screens[0]).workArea;
 }
 
-const isStashed = (win, saved, area) => !!saved?.now && win.state === 'normal' && near(win, hiddenPlace(area, saved.now))
+// Важно только, чтобы окно было закрыто шторкой. Точное место не проверяем: macOS может его слегка поправить.
+const isStashed = (win, saved, shade) => !!saved?.now && win.state === 'normal' && inside(win, shade)
   && (saved.noCover || !!coverTab(win)?.active);
 
-async function stashWindow(win, area, stash) {
+async function stashWindow(win, area, shade, stash) {
   const ready = coverTab(win);
   // Заставка в ещё не спрятанном окне осталась от перезапуска под замком: прежний размер неизвестен, берём удобный.
   const bounds = ready ? place(area, { width: Math.round(area.width * .85), height: Math.round(area.height * .9) }) : boundsOf(win);
@@ -298,11 +317,11 @@ async function stashWindow(win, area, stash) {
     if (!ok) saved.noCover = true; // в инкогнито и во всплывающих окнах заставку не открыть
   }
   if (win.state !== 'normal') await chrome.windows.update(win.id, { state: 'normal' }).catch(() => {});
-  await chrome.windows.update(win.id, hiddenPlace(area, STASH_SIZE)).catch(() => {});
+  await chrome.windows.update(win.id, place(shade, STASH_SIZE)).catch(() => {});
   let now = await chrome.windows.get(win.id).catch(() => null);
-  if (now && !near(now, hiddenPlace(area, STASH_SIZE))) {
-    // Окно с закреплёнными вкладками бывает чуть шире, тогда ставим его по настоящему размеру.
-    await chrome.windows.update(win.id, hiddenPlace(area, now)).catch(() => {});
+  if (now && !inside(now, shade)) {
+    // Окно с закреплёнными вкладками бывает шире, тогда ставим его по настоящему размеру.
+    await chrome.windows.update(win.id, place(shade, now)).catch(() => {});
     now = await chrome.windows.get(win.id).catch(() => null);
   }
   if (now) saved.now = boundsOf(now);
@@ -320,51 +339,90 @@ async function restoreWindow(id, saved, focused) {
   if (focused) await chrome.windows.update(id, { focused: true }).catch(() => {});
 }
 
-// Приводит окна в нужный вид: видно только окно блокировки, остальные стоят под ним.
+let fixes = 0;
+let fixedAt = 0;
+
+// Приводит окна в нужный вид: сверху окно блокировки, под ним шторка, под ней остальные.
 async function enforce(focus = false, attempt = 0) {
   const { locked } = await local.get('locked');
   if (!locked) return;
 
-  const { lockWindow, lockBounds, stash = {} } = await session.get(['lockWindow', 'lockBounds', 'stash']);
+  const { lockWindow, shadeWindow, shadeSize = SHADE_SIZE, raised, stash = {} } =
+    await session.get(['lockWindow', 'shadeWindow', 'shadeSize', 'raised', 'stash']);
   let windows = await chrome.windows.getAll({ populate: true, windowTypes: WINDOW_TYPES });
-  // Окно блокировки, оставшееся от прошлого запуска Chrome, не нужно.
-  const stale = windows.filter((w) => w.id !== lockWindow && w.type === 'popup' && w.tabs?.[0]?.url === LOCK_URL);
+  // Замок и шторка, оставшиеся от прошлого запуска Chrome, не нужны.
+  const stale = windows.filter((w) => w.type === 'popup' && ![lockWindow, shadeWindow].includes(w.id)
+    && [LOCK_URL, COVER_URL].includes(w.tabs?.[0]?.url));
   windows = windows.filter((w) => !stale.includes(w));
-  const lockWin = windows.find((w) => w.id === lockWindow);
-  const others = windows.filter((w) => w.id !== lockWindow);
+  let lockWin = windows.find((w) => w.id === lockWindow);
+  let shadeWin = windows.find((w) => w.id === shadeWindow);
+  const others = windows.filter((w) => w !== lockWin && w !== shadeWin);
   if (!lockWin && !others.length && !stale.length) return; // браузер закрывают, мешать не нужно
 
-  const intruder = others.some((w) => w.focused);
-  const area = await screenOf(lockWin || others.find((w) => w.focused) || others[0]);
-
-  // Сначала закрываем экран, потом прячем окна: так их перестановку не видно.
-  let win = lockWin;
-  if (!win) {
-    win = await chrome.windows.create({ url: LOCK_URL, type: 'popup', ...boundsOf(area), focused: focus || intruder });
-    await session.set({ lockWindow: win.id });
-  } else if (lockWin.state !== 'normal' || !lockBounds || !near(lockWin, lockBounds.now) || !near(lockBounds.wanted, area)) {
-    if (lockWin.state !== 'normal') await chrome.windows.update(lockWin.id, { state: 'normal' }).catch(() => {});
-    await chrome.windows.update(lockWin.id, boundsOf(area)).catch(() => {});
+  const intruder = others.some((w) => w.focused) || !!shadeWin?.focused;
+  const active = focus || windows.some((w) => w.focused);
+  if (['minimized', 'fullscreen'].includes(lockWin?.state)) {
+    lockWin = await chrome.windows.update(lockWin.id, { state: 'normal' }).catch(() => lockWin);
   }
-  // Запоминаем и то, что просили, и то, что получилось: macOS может слегка поправить размер.
-  const now = await chrome.windows.get(win.id).catch(() => null);
-  if (now) await session.set({ lockBounds: { wanted: boundsOf(area), now: boundsOf(now) } });
 
+  // Замок можно поставить куда угодно. Когда его отпустили, шторка и окна переезжают под него.
+  const area = await screenOf(lockWin || others.find((w) => w.focused) || others[0]);
+  const settled = shadeWin?.state === 'normal' && lockWin && inside(shadeWin, lockWin);
+  const target = settled ? boundsOf(shadeWin) : fit(place(lockWin || area, shadeSize), area);
   // Свёрнутые самим человеком окна остаются в Доке.
-  const loose = others.filter((w) => w.state !== 'minimized' && !isStashed(w, stash[w.id], area));
-  await Promise.all(loose.map((w) => stashWindow(w, area, stash)));
-  await session.set({ stash });
-  if (focus || intruder) await chrome.windows.update(win.id, { focused: true }).catch(() => {});
+  const loose = others.filter((w) => w.state !== 'minimized' && !isStashed(w, stash[w.id], target));
+  const moveShade = !settled && !(shadeWin?.state === 'normal' && near(shadeWin, target));
+
+  // Если система раз за разом ставит окна по-своему, перестаём спорить, иначе они будут дёргаться.
+  if (Date.now() - fixedAt > FIX_PAUSE) fixes = 0;
+  const allowed = fixes < MAX_FIXES;
+  if (allowed && (loose.length || moveShade || intruder)) {
+    fixes++;
+    fixedAt = Date.now();
+  }
+
+  // Сначала уходят окна, потом шторка: на старом месте их до конца закрывает она, на новом уже замок.
+  if (allowed) await Promise.all(loose.map((w) => stashWindow(w, area, target, stash)));
+  const hidden = others.filter((w) => w.state !== 'minimized').map((w) => stash[w.id]?.now).filter(Boolean);
+  const size = cover(target, hidden);
+  const grown = size.width > target.width || size.height > target.height;
+  const shade = grown ? fit(place(target, size), area) : target;
+  await session.set({ stash, shadeSize: size });
+  if (!shadeWin) {
+    shadeWin = await chrome.windows.create({ url: COVER_URL, type: 'popup', ...shade, focused: active });
+    await session.set({ shadeWindow: shadeWin.id });
+  } else if (allowed && (moveShade || grown)) {
+    if (shadeWin.state !== 'normal') await chrome.windows.update(shadeWin.id, { state: 'normal' }).catch(() => {});
+    await chrome.windows.update(shadeWin.id, shade).catch(() => {});
+  }
+
+  const lockSize = cover(LOCK_SIZE, [shade]);
+  let created = false;
+  if (!lockWin) {
+    lockWin = await chrome.windows.create({ url: LOCK_URL, type: 'popup', ...fit(place(shade, lockSize), area), focused: active });
+    await session.set({ lockWindow: lockWin.id });
+    created = true;
+  } else if (allowed && grown && !inside(shade, lockWin)) {
+    await chrome.windows.update(lockWin.id, fit(place(lockWin, lockSize), area)).catch(() => {});
+  }
+
+  // Порядок окон меняет только фокус. Пока человек в другой программе, его не трогаем и наводим порядок позже.
+  if (active && !created && (focus || !raised || (allowed && (intruder || loose.length)))) {
+    await chrome.windows.update(shadeWin.id, { focused: true }).catch(() => {});
+    await chrome.windows.update(lockWin.id, { focused: true }).catch(() => {});
+  }
+  await session.set({ raised: active });
   for (const w of stale) await chrome.windows.remove(w.id).catch(() => {});
 
   // Выход из полноэкранного режима занимает время, поэтому результат перепроверяется.
-  if (loose.length && attempt < 6) {
+  if (allowed && loose.length && attempt < 6) {
     setTimeout(() => serial(() => enforce(false, attempt + 1)), 400);
   }
 }
 
 async function unlock() {
-  const { stash = {}, lastFocused, lockWindow } = await session.get(['stash', 'lastFocused', 'lockWindow']);
+  const { stash = {}, lastFocused, lockWindow, shadeWindow } =
+    await session.get(['stash', 'lastFocused', 'lockWindow', 'shadeWindow']);
   await local.set({ locked: false });
 
   // Первым открываем окно, с которым человек работал, и сразу убираем замок. Остальные следом.
@@ -373,11 +431,11 @@ async function unlock() {
   const first = ids.find((id) => windows.some((w) => w.id === id)) ?? ids[0];
   if (first != null) await restoreWindow(first, stash[first], true);
   else if (!windows.length) await chrome.windows.create({});
-  if (lockWindow != null) await chrome.windows.remove(lockWindow).catch(() => {});
+  for (const id of [lockWindow, shadeWindow]) if (id != null) await chrome.windows.remove(id).catch(() => {});
   await Promise.all(ids.filter((id) => id !== first).map((id) => restoreWindow(id, stash[id])));
   if (first != null && ids.length > 1) await chrome.windows.update(first, { focused: true }).catch(() => {});
 
-  await session.remove(['stash', 'lastFocused', 'lockWindow', 'lockBounds']);
+  await session.remove(['stash', 'lastFocused', 'lockWindow', 'shadeWindow', 'shadeSize', 'raised']);
   const pages = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [LOCK_URL, COVER_URL] });
   for (const p of pages) await chrome.tabs.remove(p.tabId).catch(() => {});
 }
@@ -472,7 +530,7 @@ chrome.idle.onStateChanged.addListener((state) => serial(async () => {
   } else if (state !== 'active' && s.idleMinutes) await autoLock('idle');
 }));
 
-chrome.windows.onCreated.addListener(() => serial(() => enforce()), { windowTypes: WINDOW_TYPES });
+chrome.windows.onCreated.addListener(() => serial(() => { fixes = 0; return enforce(); }), { windowTypes: WINDOW_TYPES });
 
 chrome.windows.onFocusChanged.addListener((id) => serial(async () => {
   await watchAway(id);
@@ -488,7 +546,8 @@ chrome.windows.onRemoved.addListener((id) => serial(async () => {
 }), { windowTypes: WINDOW_TYPES });
 
 // Переключили вкладку или сдвинули окно под замком: прячем снова.
-chrome.tabs.onActivated.addListener(() => serial(() => enforce()));
+// Чужая вкладка прячется всегда, на неё ограничение поправок не действует.
+chrome.tabs.onActivated.addListener(() => serial(() => { fixes = 0; return enforce(); }));
 let settle;
 chrome.windows.onBoundsChanged.addListener(() => {
   clearTimeout(settle);

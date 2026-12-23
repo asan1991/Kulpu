@@ -1,4 +1,4 @@
-// Kulpu: вся логика блокировки. Сетевых запросов здесь нет, их запрещает и CSP в manifest.json.
+// Kulpu: вся логика блокировки. Сетевых запросов здесь нет: на GitHub ходит только updater.js по кнопке в настройках.
 'use strict';
 
 const LOCK_URL = chrome.runtime.getURL('lock.html');
@@ -500,7 +500,10 @@ serial(async () => {
   const { alive } = await session.get('alive');
   if (alive) return;
   await session.set({ alive: true });
-  const { auth, locked } = await local.get(['auth', 'locked']);
+  const { auth, locked, updatedAt } = await local.get(['auth', 'locked', 'updatedAt']);
+  await local.remove('updatedAt');
+  // Обновление только что подтвердил сам человек, второй раз код не спрашиваем.
+  if (!locked && Date.now() - updatedAt < 15000) return void await chrome.tabs.create({ url: ORIGIN + 'options.html#updated' });
   if (auth && (locked || (await getSettings()).lockOnStart)) {
     await local.set({ locked: true });
     await enforce(true);
@@ -568,7 +571,7 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 // ---------- Запросы от страниц расширения ----------
 
 const WHEN_LOCKED = ['state', 'challenge', 'unlock', 'lock'];
-const NEED_AUTH = ['authorize', 'setPin', 'setPassword', 'addTouch', 'removeTouch', 'newTotp', 'addTotp', 'removeTotp', 'disable'];
+const NEED_AUTH = ['authorize', 'setPin', 'setPassword', 'addTouch', 'removeTouch', 'newTotp', 'addTotp', 'removeTotp', 'disable', 'restart'];
 
 const handlers = {
   async state() {
@@ -651,6 +654,13 @@ const handlers = {
   async removeTotp() { await patchAuth({ totp: undefined }); return { ok: true }; },
 
   async disable() { await local.remove(['auth', 'locked', 'fails']); return { ok: true }; },
+
+  // Файлы уже обновлены, осталось перезапустить расширение.
+  async restart() {
+    await local.set({ updatedAt: Date.now() });
+    setTimeout(() => chrome.runtime.reload(), 100);
+    return { ok: true };
+  },
 
   async settings({ settings }) {
     await local.set({

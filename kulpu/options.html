@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Kulpu: настройки</title>
+<link rel="icon" href="icons/32.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body class="options">
 <main>
-  <img class="logo" src="icons/128.png" width="72" height="72" alt="">
+  <img class="logo" src="icons/256.webp" width="96" height="96" alt="">
   <h1>Kulpu</h1>
 
   <section id="setup" hidden>
@@ -107,6 +108,15 @@
       <button id="disable" class="link danger" type="button">Отключить защиту</button>
       <p id="wayMessage" class="message" role="alert"></p>
     </section>
+
+    <section id="update">
+      <h2>Обновление</h2>
+      <p id="updateNote" role="status"></p>
+      <button id="updateCheck" class="secondary" type="button">Проверить обновления</button>
+      <button id="updateInstall" type="button" hidden>Обновить</button>
+      <p id="updateHelp" class="muted small" hidden>Chrome попросит выбрать папку, из которой установлен Kulpu. Если она защищена скриптом (<b>/Library/Kulpu</b> или <b>Program Files</b>), кнопка не сработает: <a href="https://github.com/asan1991/Kulpu/archive/refs/heads/main.zip">скачайте архив</a> и снова запустите скрипт из него.</p>
+      <p id="updateMessage" class="message" role="alert"></p>
+    </section>
   </div>
 
   <p class="muted small">Kulpu защищает от людей, которые сели за ваш включённый Mac. От человека, который войдёт в вашу учётную запись Mac с техническими навыками, расширение не спасёт: блокируйте и сам Mac.</p>
@@ -125,6 +135,7 @@
 </dialog>
 <script src="common.js"></script>
 <script src="qrcode.js"></script>
+<script src="updater.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Kulpu: блокировка Chrome",
   "short_name": "Kulpu",
-  "version": "2.6.0",
-  "description": "Блокирует этот профиль Chrome: вход по Touch ID или PIN-коду. Не читает страницы и не обращается к сети.",
+  "version": "2.7.0",
+  "description": "Блокирует этот профиль Chrome: вход по Touch ID или PIN-коду. Не читает страницы. Сеть нужна только кнопке обновления.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuzO0g0D5iOxgGlPU5nCuVIS8tth6KpclfN3oYIabMSkrc9SRF5YDtUk7OvI4wGhHl2TqOYcneIdPvU+GaSMdhwMFvzE5pklvcEi55M1EGDdSw1y5EZ5AqFiUEmo6sUV/F8Gzeplf45EX2VifMNy1Loic026yuDa5evNsiqE+SXmTdFWVP+w0eK3aCOGg9vyne40rAP+FsXkBwN/KkwB7IOLs4vSqpZFAzZrtQ6xD5AXmuaJ/iKDKt5bydpwraaB7FllUr3vgABSvjXg0oM59yYRSqKFePD6HFUC9CY0OocE19fdfZYfAj+yrdT8mo2azK+tgdIUX6KSLswaYUKbzCwIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": ["storage", "idle", "alarms", "system.display", "contextMenus"],
@@ -16,8 +16,8 @@
       "description": "Заблокировать Chrome"
     }
   },
-  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com; form-action 'none'; base-uri 'none'; frame-ancestors 'none'"
   }
 }

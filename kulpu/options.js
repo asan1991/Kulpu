@@ -165,6 +165,51 @@ $('editShortcut').addEventListener('click', () => chrome.tabs.create({ url: 'chr
 $('openDetails').addEventListener('click', () =>
   chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }));
 
+// ---------- Обновление ----------
+
+let update;
+const versionNote = (text) => { $('updateNote').textContent = `Установлена версия ${chrome.runtime.getManifest().version}. ${text}`; };
+
+// Блокирует кнопки на время работы и показывает понятную ошибку.
+async function updating(action) {
+  const buttons = [$('updateCheck'), $('updateInstall')];
+  $('updateMessage').textContent = '';
+  for (const b of buttons) b.disabled = true;
+  try {
+    await action();
+  } catch (e) {
+    $('updateMessage').textContent = e.friendly ? e.message : 'Не удалось обновить. Попробуйте ещё раз.';
+  }
+  for (const b of buttons) b.disabled = false;
+}
+
+$('updateCheck').addEventListener('click', () => updating(async () => {
+  versionNote('Проверяю…');
+  try {
+    update = await updater.check();
+  } catch (e) {
+    versionNote('');
+    throw e;
+  }
+  versionNote(update ? `Доступна ${update.version}, изменилось файлов: ${update.changed.length}.` : 'Это последняя версия.');
+  $('updateInstall').hidden = $('updateHelp').hidden = !update;
+  $('updateCheck').hidden = !!update;
+}));
+
+$('updateInstall').addEventListener('click', () => updating(async () => {
+  const folder = await updater.chooseFolder();
+  const allowed = await secure({ type: 'authorize' });
+  if (!allowed.ok) throw Object.assign(new Error(explain(allowed)), { friendly: true });
+  versionNote('Обновляю…');
+  try {
+    await updater.install(update, folder);
+  } catch (e) {
+    versionNote(`Доступна ${update.version}.`);
+    throw e;
+  }
+  await secure({ type: 'restart' }); // страница закроется, Kulpu откроет её заново
+}));
+
 const CHECKS = ['lockOnStart', 'lockWithSystem', 'lockWhenAway'];
 $('settings').addEventListener('change', async () => {
   const settings = { idleMinutes: Number($('idleMinutes').value) };
@@ -193,4 +238,5 @@ async function render() {
   show('main');
 }
 
-render();
+versionNote(location.hash === '#updated' ? 'Обновление прошло успешно.' : '');
+render().then(() => { if (location.hash === '#updated') $('update').scrollIntoView(); });
